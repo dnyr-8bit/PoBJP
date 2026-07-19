@@ -1,0 +1,22 @@
+# 配布・ビルド生成物
+/PoB-JP.exe
+/PoBv0-1.zip
+/build/app.zip
+/build/PoB-JP-*.exe
+/build/releases/
+/build/pob-*.png
+/build/installer-*.png
+
+# インストール時に外部データから自動生成されるファイル
+/src/dictionaries/JPGameDict.lua
+/src/assets/JPGlyphs.lua
+/src/assets/JPFont.png
+/src/assets/JPFont_*.png
+
+# Python キャッシュ
+__pycache__/
+*.py[cod]
+
+# Codex のローカル設定
+.agents/
+.codex/

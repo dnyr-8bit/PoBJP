@@ -1,0 +1,192 @@
+--[[
+    Path of Buildingの日本語化フックを初期化する。
+]]--
+
+local JpHook = {
+    Dict = {},
+    Unicode = {},
+    Font = {},
+    Draw = {},
+    UI = {},
+    Diagnostics = {},
+    Constants = {
+        -- 日本語化の解除時にバックアップから復元するファイル。
+        UNINSTALL_TARGETS = {
+            "Launch.lua",
+            "UpdateCheck.lua",
+            "Modules/Main.lua",
+            "Classes/EditControl.lua",
+            "Modules/Common.lua",
+        },
+        -- 日本語化の解除時に削除する追加ファイル。
+        JP_FILES = {
+            "JPHook.lua",
+            "JPHookDict.lua",
+            "JPHookUnicode.lua",
+            "JPHookFont.lua",
+            "JPHookDraw.lua",
+            "JPHookUI.lua",
+            "JPHookDiagnostics.lua",
+            "JPDict.lua",
+            "JPGameDict.lua",
+            "JPWords.lua",
+            "JPTranslate.lua",
+            "JPReverse.lua",
+            "JPGlyphs.lua",
+            "charset.txt",
+            "JPFont.png",
+            "JPFont_10.png",
+            "JPFont_12.png",
+            "JPFont_14.png",
+            "JPFont_16.png",
+            "JPFont_17.png",
+            "JPFont_18.png",
+            "JPFont_20.png",
+            "JPFont_21.png",
+            "JPFont_22.png",
+            "JPFont_24.png",
+            "JPFont_27.png",
+        },
+    },
+}
+
+-- 起動時に登録するコンポーネント。依存順を保つこと。
+local COMPONENTS = {
+    "JPHookDict",
+    "JPHookUnicode",
+    "JPHookFont",
+    "JPHookDraw",
+    "JPHookUI",
+    "JPHookDiagnostics",
+}
+
+--[[
+    モジュールを読み込み、必要なら戻り値の型を検証する。
+]]--
+function JpHook.tryLoadModule(name, expectedType)
+    local ok, value = pcall(LoadModule, name)
+    if not ok then
+        return false, nil, tostring(value)
+    end
+    if expectedType and type(value) ~= expectedType then
+        return false, nil, "expected " .. expectedType .. ", got " .. type(value)
+    end
+    return true, value
+end
+
+--[[
+    配列以外のテーブルにも使用できる要素数を返す。
+]]--
+function JpHook.countKeys(value)
+    local count = 0
+    for _ in pairs(value or {}) do
+        count = count + 1
+    end
+    return count
+end
+
+--[[
+    PoBのコンソールが利用可能な場合だけエラーを出力する。
+]]--
+local function logError(format, ...)
+    if _G.ConPrintf then
+        ConPrintf("JPHook: " .. format, ...)
+    end
+end
+
+--[[
+    コンポーネントを読み込み、共有名前空間へ登録する。
+]]--
+local function loadComponents()
+    for _, name in ipairs(COMPONENTS) do
+        local ok, install, err = JpHook.tryLoadModule(name, "function")
+        if not ok then
+            logError("%s.lua の読み込みに失敗: %s", name, err)
+            return false
+        end
+
+        local installed, installErr = pcall(install, JpHook)
+        if not installed then
+            logError("%s.lua の登録に失敗: %s", name, tostring(installErr))
+            return false
+        end
+    end
+    return true
+end
+
+--[[
+    初期化後に必要な公開APIが登録されたことを検証する。
+]]--
+local function verifyRuntime(ctx)
+    local required = {
+        { "JpState", _G.JpState, "table" },
+        { "JpTranslate", _G.JpTranslate, "function" },
+        { "JpSetEnabled", _G.JpSetEnabled, "function" },
+        { "JpStatus", _G.JpStatus, "function" },
+    }
+    for _, api in ipairs(required) do
+        local actual = type(api[2])
+        if actual ~= api[3] then
+            logError("%s: expected %s, got %s", api[1], api[3], actual)
+            return false
+        end
+    end
+
+    ctx.state = _G.JpState
+    ctx.translate = _G.JpTranslate
+    ctx.setEnabled = _G.JpSetEnabled
+    ctx.status = _G.JpStatus
+    return true
+end
+
+--[[
+    日本語化に必要な辞書、描画フック、設定画面を順番に初期化する。
+]]--
+local function initialize()
+    if _G.JpHookInstalled then
+        return true
+    end
+    if not loadComponents() then
+        return false
+    end
+
+    local ctx = {
+        version = "2.56",
+        installed = false,
+        enabled = true,
+        pollMenuKey = function() end,
+        logMiss = function() end,
+    }
+
+    _G.JpSetEnabled = function(state)
+        ctx.enabled = not not state
+        if _G.JpState then
+            _G.JpState.enabled = ctx.enabled
+        end
+        if _G.ConPrintf then
+            ConPrintf("JPHook: %s", ctx.enabled and "enabled" or "disabled")
+        end
+    end
+
+    if not JpHook.Dict.initialize(ctx, ctx.enabled) then
+        return false
+    end
+    JpHook.Unicode.initialize(ctx)
+    JpHook.Font.initialize(ctx)
+    if not JpHook.Draw.initialize(ctx) then
+        return false
+    end
+    if not JpHook.UI.install(ctx) then
+        return false
+    end
+    JpHook.Diagnostics.register(ctx)
+
+    if not verifyRuntime(ctx) then
+        return false
+    end
+    ctx.installed = true
+    _G.JpHookInstalled = true
+    return true
+end
+
+return initialize()
