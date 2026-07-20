@@ -44,17 +44,7 @@ $env:POBJP_TIMESTAMP_URL = "http://timestamp.digicert.com"
 
 - 利用者PCではC#製の単一EXEだけが動作し、Python、Pillow、PowerShellを起動・取得しません。
 - 完成EXEはネットワーク通信を行いません。
-- EXEと同じフォルダにある`JPGameDict.json`だけを候補とし、スキーマ、サイズ、件数、UTF-8を検証してC#側でLuaデータへ変換します。
-- ローカル辞書がない、または検証に失敗した場合はEXE内蔵版へフォールバックし、インストール自体は中断しません。
+- 完成EXEは外部JSONなどの追加データを読み込まず、ビルド時に生成・検証して内包したゲーム内辞書だけを配置します。
 - ビルド用Python、Pillow、フォント素材はHTTPSで取得し、ピン留めしたSHA-256と一致した場合だけ使用します。
 - 辞書、Lua、フォントアトラスは個別の.NETリソースとして埋め込み、ZIPや一時展開スクリプトを使用しません。
 - インストール先は `Launch.lua` があるPoBフォルダに限定し、マニフェスト記載外のファイルは書き込みません。
-
-## ゲーム内辞書の定期公開
-
-`.github/workflows/update-game-dictionary.yml` は毎日および手動実行で
-`tools/gen_gamedict.py --fetch` を実行し、データ専用の `JPGameDict.json` を
-`gamedict-latest` Releaseへ上書きします。初回はGitHub Actions画面から
-`Update game dictionary` を手動実行し、固定URLのRelease assetを作成してください。
-利用者はこのJSONをブラウザで手動ダウンロードし、`PoB-JP.exe`と同じフォルダへ
-置いてから「インストール／更新」を実行します。

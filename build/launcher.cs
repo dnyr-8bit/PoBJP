@@ -143,149 +143,6 @@ static class PayloadCatalog
     }
 }
 
-public sealed class GameDictionaryData
-{
-    public int schema { get; set; }
-    public string generatedAt { get; set; }
-    public string source { get; set; }
-    public Dictionary<string, string> exact { get; set; }
-    public Dictionary<string, string> statmap { get; set; }
-}
-
-static class LocalGameDictionary
-{
-    const int MaxJsonChars = 32 * 1024 * 1024;
-    const int ChunkSize = 6000;
-    static readonly UTF8Encoding StrictUtf8 = new UTF8Encoding(false, true);
-
-    static void ValidateMap(Dictionary<string, string> map, string name, bool requireFull)
-    {
-        if (map == null) throw new InvalidDataException(name + " がありません");
-        if (map.Count > 250000 || (requireFull && map.Count < 1000))
-            throw new InvalidDataException(name + " の件数が不正です: " + map.Count);
-        foreach (KeyValuePair<string, string> item in map)
-        {
-            if (string.IsNullOrEmpty(item.Key) || item.Value == null)
-                throw new InvalidDataException(name + " に空のキーまたはnull値があります");
-            if (item.Key.Length > 65536 || item.Value.Length > 65536 ||
-                item.Key.IndexOf('\0') >= 0 || item.Value.IndexOf('\0') >= 0)
-                throw new InvalidDataException(name + " に不正な文字列があります");
-            StrictUtf8.GetByteCount(item.Key);
-            StrictUtf8.GetByteCount(item.Value);
-        }
-    }
-
-    static string LuaQuote(string value)
-    {
-        var output = new StringBuilder(value.Length + 2);
-        output.Append('"');
-        foreach (char ch in value)
-        {
-            switch (ch)
-            {
-                case '\\': output.Append("\\\\"); break;
-                case '"': output.Append("\\\""); break;
-                case '\n': output.Append("\\n"); break;
-                case '\r': output.Append("\\r"); break;
-                case '\t': output.Append("\\t"); break;
-                default:
-                    if (ch < 0x20) output.Append("\\" + ((int)ch).ToString("D3"));
-                    else output.Append(ch);
-                    break;
-            }
-        }
-        output.Append('"');
-        return output.ToString();
-    }
-
-    static void AppendMap(StringBuilder output, string name, Dictionary<string, string> map)
-    {
-        KeyValuePair<string, string>[] entries = map.OrderBy(
-            delegate(KeyValuePair<string, string> item) { return item.Key; },
-            StringComparer.Ordinal).ToArray();
-        for (int start = 0; start < entries.Length; start += ChunkSize)
-        {
-            output.Append("merge(").Append(name).Append(", (function()\n    return {\n");
-            int end = Math.Min(start + ChunkSize, entries.Length);
-            for (int index = start; index < end; index++)
-                output.Append("        [").Append(LuaQuote(entries[index].Key)).Append("] = ")
-                      .Append(LuaQuote(entries[index].Value)).Append(",\n");
-            output.Append("    }\nend)())\n");
-        }
-    }
-
-    static string ConvertJsonToLua(string json, bool requireFull, out GameDictionaryData data)
-    {
-        if (json == null || json.Length > MaxJsonChars || (requireFull && json.Length < 100000))
-            throw new InvalidDataException("辞書JSONのサイズが不正です");
-        var serializer = new JavaScriptSerializer
-        {
-            MaxJsonLength = MaxJsonChars,
-            RecursionLimit = 100
-        };
-        data = serializer.Deserialize<GameDictionaryData>(json);
-        if (data == null || data.schema != 2)
-            throw new InvalidDataException("辞書JSONのスキーマが不正です");
-        DateTimeOffset generated;
-        if (string.IsNullOrWhiteSpace(data.generatedAt) ||
-            !DateTimeOffset.TryParse(data.generatedAt, out generated))
-            throw new InvalidDataException("辞書JSONの生成日時が不正です");
-        ValidateMap(data.exact, "exact", requireFull);
-        ValidateMap(data.statmap, "statmap", requireFull);
-
-        var output = new StringBuilder(json.Length + 4096);
-        output.Append("--[[\n    PoB-JPの検証済みJSONから生成したゲームデータ辞書。\n]]--\n")
-              .Append("-- スキーマ: 2 (パッシブノードフレーバー)\n")
-              .Append("-- 生成日時: ").Append(generated.ToUniversalTime().ToString("O")).Append("\n")
-              .Append("local exact = {}\nlocal statmap = {}\n\n")
-              .Append("local function merge(dst, src)\n    for k, v in pairs(src) do\n        dst[k] = v\n    end\nend\n");
-        AppendMap(output, "exact", data.exact);
-        AppendMap(output, "statmap", data.statmap);
-        output.Append("return {\n    exact = exact,\n    statmap = statmap,\n}\n");
-        return output.ToString();
-    }
-
-    public static bool TryImport(out string lua, out string description)
-    {
-        lua = null;
-        description = null;
-        string path = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "JPGameDict.json");
-        if (!File.Exists(path))
-        {
-            description = "JPGameDict.jsonなし";
-            return false;
-        }
-        try
-        {
-            var info = new FileInfo(path);
-            if (info.Length > MaxJsonChars * 4L)
-                throw new InvalidDataException("辞書JSONが大きすぎます");
-            string json = File.ReadAllText(info.FullName, StrictUtf8);
-            GameDictionaryData data;
-            lua = ConvertJsonToLua(json, true, out data);
-            description = data.generatedAt + " / " + (data.exact.Count + data.statmap.Count) +
-                "件";
-            return true;
-        }
-        catch (Exception ex)
-        {
-            description = ex.Message;
-            return false;
-        }
-    }
-
-    public static void SelfTest()
-    {
-        const string sample = "{\"schema\":2,\"generatedAt\":\"2026-01-01T00:00:00Z\",\"source\":\"test\",\"exact\":{\"A\":\"あ\"},\"statmap\":{\"B #\":\"び #\"}}";
-        GameDictionaryData data;
-        string lua = ConvertJsonToLua(sample, false, out data);
-        if (lua.IndexOf("[\"A\"] = \"あ\"", StringComparison.Ordinal) < 0 ||
-            lua.IndexOf("return {", StringComparison.Ordinal) < 0)
-            throw new InvalidDataException("ゲーム辞書変換の自己テストに失敗しました");
-    }
-
-}
-
 sealed class InstallerEngine
 {
     static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(false, true);
@@ -316,7 +173,6 @@ sealed class InstallerEngine
             if (lower.EndsWith(".ps1") || lower == "python.exe" || lower.Contains("pillow"))
                 throw new InvalidDataException("実行時依存が混入しています: " + name);
         }
-        LocalGameDictionary.SelfTest();
     }
 
     static string ReadUtf8(string path)
@@ -441,16 +297,7 @@ sealed class InstallerEngine
                 copied++;
             }
         }
-        log("ゲーム内辞書: ローカルJSONを確認中...");
-        string importedLua;
-        string description;
-        if (LocalGameDictionary.TryImport(out importedLua, out description))
-        {
-            WriteUtf8(TargetPath(target, "JPGameDict.lua"), importedLua);
-            log("ゲーム内辞書: JPGameDict.jsonを適用 (" + description + ")");
-        }
-        else
-            log("ゲーム内辞書: 内蔵版を使用 (" + description + ")");
+        log("ゲーム内辞書: EXE内蔵版を配置");
         log("翻訳ファイルと生成済みアセット " + copied + " 件を配置");
         log("");
         log("=== 完了！PoB を起動してください ===");

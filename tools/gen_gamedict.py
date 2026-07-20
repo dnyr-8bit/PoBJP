@@ -16,7 +16,6 @@ Mod文は共通ID (explicit.stat_XXXX) で英日を突き合わせるため正�
 """
 
 import argparse
-import datetime
 import json
 import re
 import sys
@@ -566,23 +565,6 @@ def write_lua(out: Path, exact: dict, statmap: dict) -> None:
     out.write_text("\n".join(lines), encoding="utf-8", newline="\n")
 
 
-def write_json(out: Path, exact: dict, statmap: dict) -> None:
-    """実行コードを含まない、オンライン更新用の辞書JSONを出力する。"""
-    payload = {
-        "schema": 2,
-        "generatedAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-        "source": "RePoE and Path of Exile trade API",
-        "exact": exact,
-        "statmap": statmap,
-    }
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(
-        json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
-        encoding="utf-8",
-        newline="\n",
-    )
-
-
 def update_charset(base: Path, texts) -> int:
     charset_path = base / "charset.txt"
     chars = set(charset_path.read_text(encoding="utf-8")) if charset_path.is_file() else set()
@@ -634,8 +616,6 @@ def main() -> None:
     ap.add_argument("--repoe-files", nargs=6, metavar=("GEMS_EN", "GEMS_JA", "BASE_EN", "BASE_JA", "UNIQ_EN", "UNIQ_JA"), help="RePoEのjson (オフライン用)")
     default_out = Path(__file__).resolve().parent.parent / "src" / "dictionaries" / "JPGameDict.lua"
     ap.add_argument("--out", type=Path, default=default_out)
-    ap.add_argument("--json-out", type=Path,
-                    help="オンライン更新用のデータ専用JSONも出力")
     args = ap.parse_args()
 
     repoe_exact = {}
@@ -755,9 +735,6 @@ def main() -> None:
     fnv = add_fully_normalized_variants(statmap)
     print(f"固定数値バリアント: +{fnv} 件")
     write_lua(args.out, exact, statmap)
-    if args.json_out:
-        write_json(args.json_out, exact, statmap)
-        print(f"JSON出力: {args.json_out}")
     gem_ok = "Barrage" in exact
     print(f"出力: {args.out} (ジェム名: {'あり' if gem_ok else 'なし!'})")
 

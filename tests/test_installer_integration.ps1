@@ -24,23 +24,9 @@ try {
     New-Item -ItemType Directory -Path $testRoot | Out-Null
     $exe = Join-Path $testRoot "PoB-JP.exe"
     Copy-Item -LiteralPath $sourceExe -Destination $exe
-
-    $exact = [ordered]@{}
-    $statmap = [ordered]@{}
-    foreach ($index in 1..1200) {
-        $exact[("OnlineTestKey{0:D4}" -f $index)] = ("辞書取込テスト{0:D4}" -f $index) + ("あ" * 40)
-        $statmap[("Online Stat {0:D4} #" -f $index)] = ("オンライン統計{0:D4} #" -f $index) + ("い" * 40)
-    }
-    $dictionaryJson = [ordered]@{
-        schema = 2
-        generatedAt = "2026-01-01T00:00:00Z"
-        source = "integration-test"
-        exact = $exact
-        statmap = $statmap
-    } | ConvertTo-Json -Depth 5 -Compress
     [System.IO.File]::WriteAllText(
         (Join-Path $testRoot "JPGameDict.json"),
-        $dictionaryJson,
+        '{"ExternalDictionaryMustNotLoad":true}',
         (New-Object System.Text.UTF8Encoding($false)))
 
     [System.IO.File]::WriteAllText(
@@ -62,8 +48,12 @@ try {
         }
     }
     $installedDictionary = [System.IO.File]::ReadAllText((Join-Path $testRoot "JPGameDict.lua"))
-    if (-not $installedDictionary.Contains("OnlineTestKey0001")) {
-        throw "Local JPGameDict.json was not imported"
+    if (-not $installedDictionary.Contains("local exact = {}") -or
+        -not $installedDictionary.Contains("local statmap = {}")) {
+        throw "Embedded JPGameDict.lua was not installed"
+    }
+    if ($installedDictionary.Contains("ExternalDictionaryMustNotLoad")) {
+        throw "External JPGameDict.json was read unexpectedly"
     }
     if (Get-ChildItem -LiteralPath $testRoot -Recurse -File | Where-Object { $_.Name -match 'python|pillow|\.ps1$' }) {
         throw "Runtime dependency was installed unexpectedly"
