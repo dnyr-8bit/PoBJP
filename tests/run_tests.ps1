@@ -5,6 +5,8 @@ if (-not (Test-Path -LiteralPath $exe)) {
     throw "LuaJIT 2.1 が見つかりません。PATHまたは既定のインストール先を確認してください。"
 }
 $root = Split-Path -Parent $PSScriptRoot
+& (Join-Path $PSScriptRoot "test_security_hardening.ps1")
+& (Join-Path $PSScriptRoot "test_installer_integration.ps1")
 Push-Location (Join-Path $root "src")
 try {
     & $exe (Join-Path $PSScriptRoot "test_regress.lua")

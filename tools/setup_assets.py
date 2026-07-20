@@ -1,28 +1,28 @@
 #!/usr/bin/env python3
-"""setup_assets.py : 配布に含めない生成物をインストール時に自動作成する
+"""setup_assets.py : 開発環境で生成アセットを作成する補助ツール
 
-配布zipには コード+辞書 (JPHook/JPDict/JPWords/charset) だけを入れ、
-以下の「重い/ライセンス的に同梱しないもの」はユーザーの環境で
-このスクリプトが自動取得・自動生成する:
+以下の素材を取得・生成する。公式リリースでは build_release_assets.py が
+ビルド時にこの機能を利用し、生成済みファイルだけを PoB-JP.exe に埋め込む。
+利用者PCではPython/Pillowを使用せず、ネットワーク取得も行わない。
 
   1. フォント (BIZ UDPGothic, OFL)  … GitHub (google/fonts) からDL
   2. グリフアトラス JPFont_*.png + JPGlyphs.lua … gen_atlas.py で生成
   3. ゲームデータ辞書 JPGameDict.lua … 公式トレードAPI/RePoEから
      gen_gamedict.py --fetch で生成
 
-使い方 (GUIインストーラ Install-JP.ps1 が自動で呼ぶ):
+開発者向けの使い方:
     python setup_assets.py --pob "C:\\Path of Building Community"
 
 オプション:
     --force        既存の生成物があっても作り直す
     --skip-gamedict  ゲームデータ辞書の生成を飛ばす (オフライン時など)
-    --cache DIR    フォント等の一時DL先 (既定: OSの一時フォルダ配下。
-                   配布exeから起動された場合、実行後に丸ごと削除される)
+    --cache DIR    フォント等の一時DL先 (既定: OSの一時フォルダ配下)
 
 終了コード: 0=完了 / 2=アトラスは生成できたがゲーム辞書は失敗 (部分成功。
   日本語UIは動くがアイテム名/Mod文が英語のまま。再実行で回復可) / 1=失敗
 """
 import argparse
+import hashlib
 import shutil
 import subprocess
 import sys
@@ -34,12 +34,9 @@ HERE = Path(__file__).resolve().parent
 
 
 # ---------- ファイル探索 ----------
-# このプロジェクトは2つのレイアウトで動く:
-#   (a) 開発リポジトリ  … src/runtime, dictionaries, assets に分かれている
-#   (b) 配布exeの実行時 … app.zip が %TEMP% にフラット展開される
-# どちらでも同じコードが動くよう、既知の候補ディレクトリから探す。
+# 開発リポジトリ内の既知の候補ディレクトリから探す。
 _SEARCH_DIRS = [
-    HERE,                       # フラット展開 (exe実行時) / 同一フォルダ
+    HERE,                       # 同一フォルダ
     HERE.parent / "src" / "runtime",       # 実行コード
     HERE.parent / "src" / "dictionaries",  # 辞書データ
     HERE.parent / "src" / "assets",        # 文字セット
@@ -59,11 +56,16 @@ def find_file(name: str):
 
 
 # フォントの取得元 (google/fonts リポジトリ、SIL Open Font License)
-FONT_URLS = {
-    "BIZUDPGothic-Bold.ttf":
-        "https://github.com/google/fonts/raw/main/ofl/bizudpgothic/BIZUDPGothic-Bold.ttf",
-    "BIZUDPGothic-Regular.ttf":
-        "https://github.com/google/fonts/raw/main/ofl/bizudpgothic/BIZUDPGothic-Regular.ttf",
+FONT_COMMIT = "7da950f21232dc96d330070ae4cd5b98f02026d3"
+FONT_SOURCES = {
+    "BIZUDPGothic-Bold.ttf": {
+        "url": f"https://raw.githubusercontent.com/google/fonts/{FONT_COMMIT}/ofl/bizudpgothic/BIZUDPGothic-Bold.ttf",
+        "sha256": "30eba52fc837e8b62c97d4b82e6706583149fb7294e3712dd71a655eaea80a90",
+    },
+    "BIZUDPGothic-Regular.ttf": {
+        "url": f"https://raw.githubusercontent.com/google/fonts/{FONT_COMMIT}/ofl/bizudpgothic/BIZUDPGothic-Regular.ttf",
+        "sha256": "258d7156c165f2ff774b6efee637c22c3b950de0d8a10e501137061bc8085d01",
+    },
 }
 # アトラスのフェイス構成。
 # PoB が DrawString に渡す height は 12/14/16/18/20/22/24 (と大見出しの52)。
@@ -82,15 +84,38 @@ GAMEDICT_SCHEMA_MARKER = "-- スキーマ: 2 (パッシブノードフレーバ�
 
 
 def log(msg):
-    """進捗行。Install-JP.ps1 がそのままログ欄に流す。"""
+    """ビルド/開発者CLI向けの進捗行。"""
     print(msg, flush=True)
 
 
-def download(url, dest: Path):
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def download(url, dest: Path, expected_sha256: str):
+    if not url.lower().startswith("https://"):
+        raise ValueError(f"HTTPS以外の取得元は拒否しました: {url}")
     log(f"  ダウンロード: {url}")
     req = urllib.request.Request(url, headers={"User-Agent": "pob-jp-hook-setup"})
-    with urllib.request.urlopen(req, timeout=120) as r, open(dest, "wb") as f:
-        shutil.copyfileobj(r, f)
+    tmp = tempfile.NamedTemporaryFile(
+        prefix=dest.name + ".", suffix=".download", dir=dest.parent, delete=False)
+    tmp_path = Path(tmp.name)
+    try:
+        with tmp, urllib.request.urlopen(req, timeout=120) as r:
+            shutil.copyfileobj(r, tmp)
+        actual = sha256_file(tmp_path)
+        if actual.lower() != expected_sha256.lower():
+            raise ValueError(
+                f"SHA-256検証失敗: {dest.name} "
+                f"期待={expected_sha256} 実際={actual}")
+        tmp_path.replace(dest)
+    finally:
+        tmp_path.unlink(missing_ok=True)
+    log("  SHA-256: 検証済み")
     log(f"  → {dest.name} ({dest.stat().st_size:,} bytes)")
 
 
@@ -98,12 +123,13 @@ def ensure_fonts(cache: Path, force: bool) -> dict:
     """フォント2書体を取得。戻り値は {ファイル名: パス}。"""
     cache.mkdir(parents=True, exist_ok=True)
     paths = {}
-    for name, url in FONT_URLS.items():
+    for name, source in FONT_SOURCES.items():
         dest = cache / name
-        if force or not dest.exists() or dest.stat().st_size < 100000:
-            download(url, dest)
+        valid_cache = dest.exists() and sha256_file(dest) == source["sha256"]
+        if force or not valid_cache:
+            download(source["url"], dest, source["sha256"])
         else:
-            log(f"  フォント再利用: {name}")
+            log(f"  フォント再利用: {name} (SHA-256検証済み)")
         paths[name] = dest
     return paths
 

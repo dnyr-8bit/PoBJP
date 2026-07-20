@@ -1,9 +1,11 @@
 # 配布・ビルド生成物
 /PoB-JP.exe
+/JPGameDict.json
 /PoBv0-1.zip
-/build/app.zip
 /build/PoB-JP-*.exe
 /build/releases/
+/build/generated_assets/
+/build/.asset-build/
 /build/pob-*.png
 /build/installer-*.png
 

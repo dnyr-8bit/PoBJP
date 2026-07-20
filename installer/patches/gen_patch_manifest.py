@@ -2,14 +2,14 @@
 """gen_patch_manifest.py : GUIインストーラ用パッチマニフェストの生成
 
 patch_*.py の文字列定数 (アンカー/挿入ブロック/旧形式) から
-patch_manifest.json を生成する。Install-JP.ps1 (PowerShell GUI
+patch_manifest.json を生成する。build/launcher.cs (C# GUI
 インストーラ) はこの JSON を読み、「リテラル文字列置換」だけで
 インストール/アンインストールを行う。
 
 こうする理由:
   * パッチの繊細な文字列定義を Python 側の一箇所に保つ
-    (PSへ手移植するとエスケープ事故が起きやすい)
-  * PS 側は汎用エンジン (find→replace / 逆置換 / バックアップ) のみで、
+    (別言語へ手移植するとエスケープ事故が起きやすい)
+  * C# 側は汎用エンジン (find→replace / 逆置換 / バックアップ) のみで、
     ロジックの検証は Python 側のテストで済む
 
 マニフェスト仕様 (エンジンの動作規約):

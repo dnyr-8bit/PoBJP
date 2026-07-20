@@ -4,23 +4,23 @@
 使い方:
     python install_jp.py <PoBのインストールフォルダ>              # 適用/更新
     python install_jp.py <PoBのインストールフォルダ> --uninstall  # 完全解除
-(通常の利用者は Setup.exe / Install-JP.ps1 を使う。これは開発・検証用の
+(通常の利用者は C# 単体の PoB-JP.exe を使う。これは開発・検証用の
  同等CLI。ApplyTranslate.bat / UninstallTranslate.bat から呼ばれる)
 
 設計 (v2.53〜):
   パッチ適用のロジックは patch_manifest.json を読む「リテラル文字列
-  置換エンジン」だけで、Install-JP.ps1 の Apply-Ops と同一セマンティクス。
+  置換エンジン」だけで、build/launcher.cs と同一セマンティクス。
   以前はこのファイルが patch_*.py を直接呼ぶ独自実装を持っていたが、
-  エンジンの二重実装 (PS版とPython版の3箇所同期) を解消するため
+  エンジンの旧重複実装を解消するため
   マニフェスト駆動に一本化した。
 
   パッチの中身を変えたいとき:
     1. 該当の patch_*.py の文字列定数を編集
     2. python gen_patch_manifest.py で patch_manifest.json を再生成
-    3. このスクリプト/PSインストーラは再生成された定義をそのまま使う
+    3. このスクリプト/C#インストーラは再生成された定義をそのまま使う
   (patch_*.py は「マニフェストの生成材料」であり、実行時には読まれない)
 
-エンジン規約 (Install-JP.ps1 と同一。ARCHITECTURE.md §2 参照):
+エンジン規約 (build/launcher.cs と同一。ARCHITECTURE.md §2 参照):
   * 1オペレーション = find → replace のリテラル置換 (正規表現ではない)
   * replace が find より長い (挿入系):
       replace が本文にあれば適用済み→スキップ /
@@ -41,12 +41,9 @@ HERE = Path(__file__).resolve().parent
 
 
 # ---------- ファイル探索 ----------
-# このプロジェクトは2つのレイアウトで動く:
-#   (a) 開発リポジトリ  … src/runtime, dictionaries, assets に分かれている
-#   (b) 配布exeの実行時 … app.zip が %TEMP% にフラット展開される
-# どちらでも同じコードが動くよう、既知の候補ディレクトリから探す。
+# 開発リポジトリ内の既知の候補ディレクトリから探す。
 _SEARCH_DIRS = [
-    HERE,                       # フラット展開 (exe実行時) / 同一フォルダ
+    HERE,                       # 同一フォルダ
     HERE.parent / "src" / "runtime",       # 実行コード
     HERE.parent / "src" / "dictionaries",  # 辞書データ
     HERE.parent / "src" / "assets",        # 文字セット
@@ -83,7 +80,7 @@ def load_manifest() -> dict:
                  "       python gen_patch_manifest.py で生成してください")
 
 
-# ---------- 置換エンジン (Install-JP.ps1 の Apply-Ops と同一規約) ----------
+# ---------- 置換エンジン (build/launcher.cs と同一規約) ----------
 
 def read_utf8(path: Path) -> str:
     """UTF-8で読み、改行を LF に正規化して返す (実環境の PoB は CRLF のことがある)。"""
