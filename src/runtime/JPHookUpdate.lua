@@ -174,9 +174,6 @@ local function install(JpHook)
         if not Format then
             return
         end
-        --[[
-            検証に失敗した保存済み辞書と、その整合性情報をまとめて破棄する。
-        ]]--
         local function discardLocalPackage(message, ...)
             os.remove(DATA_FILE)
             ctx.updateState.version = nil

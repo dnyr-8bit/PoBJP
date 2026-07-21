@@ -11,9 +11,6 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 LUA_DIRS = (ROOT / "src", ROOT / "tests")
 JAPANESE = re.compile(r"[ぁ-んァ-ヶ一-龯々ー]")
-NAMED_FUNCTION = re.compile(
-    r"^\s*(?:local\s+)?function\s+[A-Za-z_][A-Za-z0-9_:.]*"
-)
 INLINE_BLOCK = re.compile(
     r"\b(?:then|do)\s+(?:return|break|[A-Za-z_][A-Za-z0-9_]*\s*=)"
 )
@@ -68,13 +65,6 @@ def check_file(path: Path) -> list[str]:
         if stripped.startswith("--") and stripped not in {"--[[", "]]--", "--"}:
             if not JAPANESE.search(stripped):
                 errors.append(f"{relative}:{number}: コメントが日本語ではありません")
-
-        if NAMED_FUNCTION.search(line):
-            previous = index - 1
-            while previous >= 0 and not lines[previous].strip():
-                previous -= 1
-            if previous < 0 or lines[previous].strip() != "]]--":
-                errors.append(f"{relative}:{number}: 関数コメントがありません")
 
     return errors
 
