@@ -16,6 +16,7 @@ if errorlevel 1 (
 ) else (
   echo.
   echo build\releases\PoB-JP-v1.2.0.zip is ready.
+  echo build\releases\PoB-JP-v1.2.0.zip.sha256.txt is ready.
   echo Extract the whole ZIP before running PoB-JP.exe.
   echo If no certificate was configured, the EXE is unsigned.
 )

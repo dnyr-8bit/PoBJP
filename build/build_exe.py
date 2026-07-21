@@ -303,6 +303,7 @@ def main() -> None:
 
     release_dir = RELEASES_DIR / RELEASE_NAME
     release_zip = RELEASES_DIR / f"{RELEASE_NAME}.zip"
+    release_checksum = RELEASES_DIR / f"{RELEASE_NAME}.zip.sha256.txt"
     reset_release_directory(release_dir)
     payload_dir = release_dir / "payload"
     payload_dir.mkdir()
@@ -340,20 +341,20 @@ def main() -> None:
         payload_catalog.unlink(missing_ok=True)
 
     sign_exe(exe)
-    sums = [f"{sha256_file(exe)}  {OUT_NAME}"]
-    sums.extend(
-        f"{sha256_file(path)}  payload/{path.name}"
-        for path in sorted(payload_dir.iterdir(), key=lambda item: item.name)
-    )
-    (release_dir / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="ascii")
     write_release_zip(release_dir, release_zip)
+    zip_sha256 = sha256_file(release_zip)
+    release_checksum.write_text(
+        f"{zip_sha256}  {release_zip.name}\n",
+        encoding="ascii",
+    )
 
     # 旧形式の単体EXEを誤配布しないよう、正常なZIP生成後にだけ削除する。
     (ROOT / OUT_NAME).unlink(missing_ok=True)
     print(f"PoB-JP.exe: {exe.stat().st_size:,} bytes")
     print(f"EXE SHA-256: {sha256_file(exe)}")
     print(f"配布ZIP: {release_zip}")
-    print(f"ZIP SHA-256: {sha256_file(release_zip)}")
+    print(f"ZIP SHA-256: {zip_sha256}")
+    print(f"ZIPハッシュ: {release_checksum}")
     print(f"payload: {len(payload)} ファイル (すべてSHA-256検証対象)")
 
 

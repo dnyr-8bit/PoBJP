@@ -1,8 +1,8 @@
 # 配布ZIPのビルド
 
-`BuildExe.bat` は `build/releases/PoB-JP-v1.2.0.zip` を生成します。
-ZIPには小型の `PoB-JP.exe`、検証対象の `payload`、公開確認用の
-`SHA256SUMS.txt` が含まれます。
+`BuildExe.bat` は `build/releases/PoB-JP-v1.2.0.zip` と、ZIP確認用の
+`build/releases/PoB-JP-v1.2.0.zip.sha256.txt` を生成します。
+ZIPには小型の `PoB-JP.exe` と検証対象の `payload` が含まれます。
 署名証明書が設定されていればAuthenticode署名し、未設定なら未署名のまま
 正常にビルドを完了します。
 

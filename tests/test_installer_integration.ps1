@@ -4,11 +4,19 @@ $releaseDir = Join-Path $root "build\releases\PoB-JP-v1.2.0"
 $sourceExe = Join-Path $releaseDir "PoB-JP.exe"
 $sourcePayload = Join-Path $releaseDir "payload"
 $sourceZip = Join-Path $root "build\releases\PoB-JP-v1.2.0.zip"
+$sourceZipChecksum = Join-Path $root "build\releases\PoB-JP-v1.2.0.zip.sha256.txt"
 if (-not (Test-Path -LiteralPath $sourceExe) -or
     -not (Test-Path -LiteralPath $sourcePayload) -or
-    -not (Test-Path -LiteralPath $sourceZip)) {
+    -not (Test-Path -LiteralPath $sourceZip) -or
+    -not (Test-Path -LiteralPath $sourceZipChecksum)) {
     Write-Host "installer integration: SKIP (release ZIP is not built)"
     exit 0
+}
+
+$expectedZipChecksum = ((Get-Content -LiteralPath $sourceZipChecksum -Raw) -split '\s+')[0]
+$actualZipChecksum = (Get-FileHash -LiteralPath $sourceZip -Algorithm SHA256).Hash
+if ($expectedZipChecksum -ne $actualZipChecksum) {
+    throw "Release ZIP SHA-256 does not match its checksum file"
 }
 
 $testRoot = Join-Path ([System.IO.Path]::GetTempPath()) ("pobjp-installer-test-" + [Guid]::NewGuid().ToString("N"))
@@ -37,9 +45,10 @@ try {
     $archive = [System.IO.Compression.ZipFile]::OpenRead($sourceZip)
     try {
         $entries = @($archive.Entries | ForEach-Object { $_.FullName })
-        foreach ($requiredEntry in @("PoB-JP.exe", "payload/JPHook.lua", "payload/JPGameDict.lua", "SHA256SUMS.txt")) {
+        foreach ($requiredEntry in @("PoB-JP.exe", "payload/JPHook.lua", "payload/JPGameDict.lua")) {
             if ($entries -notcontains $requiredEntry) { throw "Release ZIP entry is missing: $requiredEntry" }
         }
+        if ($entries -contains "SHA256SUMS.txt") { throw "Release ZIP contains obsolete SHA256SUMS.txt" }
         if ($entries | Where-Object { $_ -match '(?i)(^|/)(python|pillow)|\.(ps1|bat)$' }) {
             throw "Release ZIP contains a forbidden runtime dependency"
         }
