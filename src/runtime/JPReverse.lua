@@ -334,4 +334,5 @@ end
 function _G.JpResetReverse()
     revName, revStat = nil, nil
     exact = state.exact
+    gameExact, statmap = state.gameExact, state.statmap
 end

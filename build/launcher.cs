@@ -5,6 +5,7 @@ using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Web.Script.Serialization;
@@ -16,8 +17,8 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("pob-jp-hook")]
 [assembly: AssemblyCompany("dnyr")]
 [assembly: AssemblyCopyright("Copyright (c) 2026 dnyr")]
-[assembly: AssemblyVersion("2.56.0.0")]
-[assembly: AssemblyFileVersion("2.56.0.0")]
+[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyFileVersion("1.2.0.0")]
 
 public sealed class PatchManifest
 {
@@ -26,6 +27,7 @@ public sealed class PatchManifest
     public string backupSuffix { get; set; }
     public string[] copyFiles { get; set; }
     public string[] generatedFiles { get; set; }
+    public string[] cleanupFiles { get; set; }
     public PatchDefinition[] patches { get; set; }
 }
 
@@ -46,77 +48,133 @@ public sealed class PatchOperation
     public bool optional { get; set; }
 }
 
+public sealed class PayloadCatalogDocument
+{
+    public int version { get; set; }
+    public PayloadCatalogEntry[] files { get; set; }
+}
+
+public sealed class PayloadCatalogEntry
+{
+    public string name { get; set; }
+    public long size { get; set; }
+    public string sha256 { get; set; }
+}
+
 static class PayloadCatalog
 {
-    const string Prefix = "payload.";
+    const string CatalogResource = "payload.catalog";
+    const long MaximumFileSize = 64L * 1024L * 1024L;
     static readonly Assembly CurrentAssembly = Assembly.GetExecutingAssembly();
-    static readonly HashSet<string> Files = LoadFileNames();
+    static readonly string PayloadRoot = ResolvePayloadRoot();
+    static readonly Dictionary<string, PayloadCatalogEntry> Files = LoadCatalog();
 
-    static HashSet<string> LoadFileNames()
+    static string ResolvePayloadRoot()
     {
-        var names = new HashSet<string>(StringComparer.Ordinal);
-        using (Stream stream = CurrentAssembly.GetManifestResourceStream("payload.files"))
-        {
-            if (stream == null) throw new InvalidDataException("埋め込みファイル一覧がありません");
-            using (var reader = new StreamReader(stream, new UTF8Encoding(false, true)))
-            {
-                string line;
-                while ((line = reader.ReadLine()) != null)
-                {
-                    line = line.Trim();
-                    if (line.Length == 0) continue;
-                    if (Path.GetFileName(line) != line)
-                        throw new InvalidDataException("不正な埋め込みファイル名: " + line);
-                    if (!names.Add(line))
-                        throw new InvalidDataException("重複した埋め込みファイル名: " + line);
-                }
-            }
-        }
-        return names;
+        string executableDirectory = Path.GetDirectoryName(Application.ExecutablePath);
+        if (string.IsNullOrEmpty(executableDirectory))
+            throw new InvalidDataException("インストーラの配置場所を確認できません");
+        string root = Path.GetFullPath(Path.Combine(executableDirectory, "payload"));
+        if (Directory.Exists(root) && (File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("リンクされたpayloadフォルダは使用できません");
+        return root;
     }
 
-    public static IEnumerable<string> Names { get { return Files; } }
+    static Dictionary<string, PayloadCatalogEntry> LoadCatalog()
+    {
+        PayloadCatalogDocument catalog;
+        using (Stream stream = CurrentAssembly.GetManifestResourceStream(CatalogResource))
+        {
+            if (stream == null) throw new InvalidDataException("payload検証カタログがありません");
+            using (var reader = new StreamReader(stream, new UTF8Encoding(false, true)))
+                catalog = new JavaScriptSerializer().Deserialize<PayloadCatalogDocument>(reader.ReadToEnd());
+        }
+        if (catalog == null || catalog.version != 1 || catalog.files == null || catalog.files.Length == 0)
+            throw new InvalidDataException("payload検証カタログの形式が不正です");
+
+        var files = new Dictionary<string, PayloadCatalogEntry>(StringComparer.Ordinal);
+        foreach (PayloadCatalogEntry entry in catalog.files)
+        {
+            if (entry == null || string.IsNullOrEmpty(entry.name) ||
+                Path.GetFileName(entry.name) != entry.name || entry.name == "." || entry.name == ".." ||
+                entry.size <= 0 || entry.size > MaximumFileSize ||
+                string.IsNullOrEmpty(entry.sha256) ||
+                !Regex.IsMatch(entry.sha256, "^[0-9a-f]{64}$", RegexOptions.CultureInvariant))
+                throw new InvalidDataException("payload検証カタログに不正な項目があります");
+            if (files.ContainsKey(entry.name))
+                throw new InvalidDataException("payload検証カタログに重複があります: " + entry.name);
+            files.Add(entry.name, entry);
+        }
+        return files;
+    }
+
+    public static IEnumerable<string> Names { get { return Files.Keys; } }
 
     public static bool Contains(string name)
     {
-        return Files.Contains(name);
+        return Files.ContainsKey(name);
     }
 
-    public static Stream Open(string name)
+    static string ToHex(byte[] bytes)
     {
-        if (Path.GetFileName(name) != name || !Files.Contains(name))
-            throw new FileNotFoundException("埋め込みファイルがありません", name);
-        Stream stream = CurrentAssembly.GetManifestResourceStream(Prefix + name);
-        if (stream == null)
-            throw new InvalidDataException("埋め込みリソースが壊れています: " + name);
-        return stream;
+        var result = new StringBuilder(bytes.Length * 2);
+        foreach (byte value in bytes) result.Append(value.ToString("x2"));
+        return result.ToString();
+    }
+
+    static byte[] ReadVerified(string name)
+    {
+        PayloadCatalogEntry entry;
+        if (Path.GetFileName(name) != name || !Files.TryGetValue(name, out entry))
+            throw new FileNotFoundException("許可されていないpayloadファイルです", name);
+        string path = Path.GetFullPath(Path.Combine(PayloadRoot, name));
+        string prefix = PayloadRoot.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+        if (!path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("payloadのパスが不正です: " + name);
+        if (!File.Exists(path))
+            throw new FileNotFoundException("payloadファイルがありません。ZIPをすべて展開してください", path);
+        if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
+            throw new InvalidDataException("リンクされたpayloadファイルは使用できません: " + name);
+
+        byte[] content = File.ReadAllBytes(path);
+        if (content.LongLength != entry.size)
+            throw new InvalidDataException("payloadのサイズが一致しません: " + name);
+        byte[] digest;
+        using (SHA256 sha = SHA256.Create()) digest = sha.ComputeHash(content);
+        if (!string.Equals(ToHex(digest), entry.sha256, StringComparison.Ordinal))
+            throw new InvalidDataException("payloadのSHA-256が一致しません: " + name);
+        return content;
+    }
+
+    public static void VerifyAll()
+    {
+        foreach (string name in Files.Keys.OrderBy(delegate(string value) { return value; }, StringComparer.Ordinal))
+            ReadVerified(name);
     }
 
     public static string ReadText(string name)
     {
-        using (Stream stream = Open(name))
-        using (var reader = new StreamReader(stream, new UTF8Encoding(false, true)))
-            return reader.ReadToEnd();
+        return new UTF8Encoding(false, true).GetString(ReadVerified(name));
     }
 
     public static IEnumerable<string> Match(string pattern)
     {
         string expression = "^" + Regex.Escape(pattern).Replace("\\*", ".*").Replace("\\?", ".") + "$";
         var regex = new Regex(expression, RegexOptions.CultureInvariant);
-        return Files.Where(delegate(string name) { return regex.IsMatch(name); })
+        return Files.Keys.Where(delegate(string name) { return regex.IsMatch(name); })
                     .OrderBy(delegate(string name) { return name; }, StringComparer.Ordinal);
     }
 
     public static void WriteFile(string name, string destination)
     {
+        byte[] content = ReadVerified(name);
         string directory = Path.GetDirectoryName(destination);
         if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
         string temporary = destination + ".pobjp-" + Guid.NewGuid().ToString("N") + ".tmp";
         try
         {
-            using (Stream input = Open(name))
             using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                input.CopyTo(output);
+                output.Write(content, 0, content.Length);
             if (File.Exists(destination))
             {
                 try { File.Replace(temporary, destination, null); }
@@ -155,24 +213,20 @@ sealed class InstallerEngine
         manifest = new JavaScriptSerializer().Deserialize<PatchManifest>(
             PayloadCatalog.ReadText("patch_manifest.json"));
         if (manifest == null || manifest.version != 2 || manifest.patches == null ||
-            manifest.copyFiles == null || manifest.generatedFiles == null)
+            manifest.copyFiles == null || manifest.generatedFiles == null ||
+            manifest.cleanupFiles == null)
             throw new InvalidDataException("パッチマニフェストの形式が不正です");
     }
 
     public void VerifyPayload()
     {
+        PayloadCatalog.VerifyAll();
         foreach (string name in manifest.copyFiles)
             if (!PayloadCatalog.Contains(name)) throw new InvalidDataException("必要ファイルがありません: " + name);
         foreach (string pattern in manifest.generatedFiles)
             if (!PayloadCatalog.Match(pattern).Any()) throw new InvalidDataException("生成済みアセットがありません: " + pattern);
         if (!PayloadCatalog.Contains("THIRD-PARTY-NOTICES.txt"))
             throw new InvalidDataException("第三者ライセンス表示がありません");
-        foreach (string name in PayloadCatalog.Names)
-        {
-            string lower = name.ToLowerInvariant();
-            if (lower.EndsWith(".ps1") || lower == "python.exe" || lower.Contains("pillow"))
-                throw new InvalidDataException("実行時依存が混入しています: " + name);
-        }
     }
 
     static string ReadUtf8(string path)
@@ -297,7 +351,7 @@ sealed class InstallerEngine
                 copied++;
             }
         }
-        log("ゲーム内辞書: EXE内蔵版を配置");
+        log("ゲーム内辞書: 検証済み同梱payloadを配置");
         log("翻訳ファイルと生成済みアセット " + copied + " 件を配置");
         log("");
         log("=== 完了！PoB を起動してください ===");
@@ -337,6 +391,11 @@ sealed class InstallerEngine
         {
             foreach (string path in Directory.GetFiles(target, pattern, SearchOption.TopDirectoryOnly))
                 File.Delete(path);
+        }
+        foreach (string name in manifest.cleanupFiles)
+        {
+            string path = TargetPath(target, name);
+            if (File.Exists(path)) File.Delete(path);
         }
         log("翻訳ファイルと生成アセットを削除");
         log("");
@@ -535,6 +594,7 @@ static class Program
         }
         catch (Exception ex)
         {
+            if (args.Length > 0) return 1;
             MessageBox.Show("セットアップの起動に失敗しました:\n" + ex.Message,
                 "pob-jp-hook セットアップ", MessageBoxButtons.OK, MessageBoxIcon.Error);
             return 1;

@@ -1,0 +1,140 @@
+name: Publish PoB-JP dictionaries
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 3 * * *"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pobjp-dictionary-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+
+      - name: Install LuaJIT
+        run: sudo apt-get update && sudo apt-get install --yes luajit
+
+      - name: Validate updater implementation
+        run: |
+          python tools/check_lua_style.py
+          (cd src && luajit ../tests/test_update.lua)
+
+      - name: Generate current game dictionary
+        run: >-
+          python tools/gen_gamedict.py --fetch
+          --out dist/game/JPGameDict.lua
+
+      - name: Build and validate data-only update package
+        run: >-
+          python tools/gen_dict_release.py
+          --out dist/release
+          --game-dict dist/game/JPGameDict.lua
+          --rev ${{ github.run_number }}
+          --strict-charset
+
+      - name: Verify published metadata and digest
+        run: |
+          python - <<'PY'
+          import hashlib
+          from pathlib import Path
+
+          base = Path("dist/release")
+          data = base / "pobjp_dictionary_v2.dat"
+          meta = base / "pobjp_dictionary_version.txt"
+          values = {}
+          for line in meta.read_text(encoding="utf-8").splitlines()[1:]:
+              key, value = line.split("=", 1)
+              if key in values:
+                  raise SystemExit(f"duplicate metadata key: {key}")
+              values[key] = value
+          digest = hashlib.sha256(data.read_bytes()).hexdigest()
+          assert values["data"] == data.name
+          assert values["sha256"] == digest
+          assert int(values["size"]) == data.stat().st_size
+          assert 100_000 < data.stat().st_size <= 16 * 1024 * 1024
+          print(f"validated {values['version']}: {data.stat().st_size:,} bytes / {digest}")
+          PY
+
+      - name: Download currently published package
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p dist/previous
+          gh release download gamedict-latest \
+            --pattern 'pobjp_dictionary_*' \
+            --dir dist/previous || true
+
+      - name: Detect meaningful changes
+        id: changes
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          from pathlib import Path
+
+          current = Path("dist/release")
+          previous = Path("dist/previous")
+          data_name = "pobjp_dictionary_v2.dat"
+          meta_name = "pobjp_dictionary_version.txt"
+
+          def without_version(path):
+              content = path.read_bytes()
+              parts = content.split(b"\n", 2)
+              return parts[2] if len(parts) == 3 else content
+
+          def metadata(path):
+              values = {}
+              for line in path.read_text(encoding="utf-8").splitlines()[1:]:
+                  key, value = line.split("=", 1)
+                  values[key] = value
+              return values
+
+          old_data = previous / data_name
+          old_meta = previous / meta_name
+          changed = not old_data.is_file() or not old_meta.is_file()
+          if not changed:
+              changed = without_version(old_data) != without_version(current / data_name)
+          if not changed:
+              old_values = metadata(old_meta)
+              new_values = metadata(current / meta_name)
+              changed = any(old_values.get(key) != new_values.get(key)
+                            for key in ("exever", "minhook"))
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
+              output.write(f"changed={'true' if changed else 'false'}\n")
+          print("dictionary release:", "changed" if changed else "unchanged")
+          PY
+
+      - name: Create rolling release if needed
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view gamedict-latest >/dev/null 2>&1; then
+            gh release create gamedict-latest \
+              --target "$GITHUB_SHA" \
+              --title "Latest PoB-JP dictionaries" \
+              --notes "Data-only automatic dictionary update for PoB-JP. This asset is not executable." \
+              --prerelease
+          fi
+
+      - name: Publish rolling dictionary assets
+        if: steps.changes.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release upload gamedict-latest
+          dist/release/pobjp_dictionary_v2.dat
+          dist/release/pobjp_dictionary_version.txt
+          --clobber

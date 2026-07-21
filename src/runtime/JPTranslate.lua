@@ -896,11 +896,24 @@ end
 --[[
     UI辞書を入れ替え、翻訳キャッシュを破棄する。
 ]]--
-function _G.JpTranslateReload(dict)
-    exact = dict.exact or {}
-    patterns = dict.patterns or {}
-    preferManual = dict.preferManual or {}
-    state.exact, state.patterns, state.preferManual = exact, patterns, preferManual
+function _G.JpTranslateReload(dict, game, words)
+    if dict then
+        exact = dict.exact or {}
+        patterns = dict.patterns or {}
+        preferManual = dict.preferManual or {}
+        state.exact, state.patterns, state.preferManual = exact, patterns, preferManual
+    end
+    if game then
+        gameExact = game.exact or {}
+        statmap = game.statmap or {}
+        gameExactLower = nil
+        state.gameExact, state.statmap = gameExact, statmap
+    end
+    if words then
+        wordsPrefix = words.prefix or {}
+        wordsSuffix = words.suffix or {}
+        state.wordsPrefix, state.wordsSuffix = wordsPrefix, wordsSuffix
+    end
     trCache, trCount = {}, 0
 end
 

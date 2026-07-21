@@ -525,6 +525,7 @@ def add_fully_normalized_variants(statmap: dict) -> int:
 
 
 def write_lua(out: Path, exact: dict, statmap: dict) -> None:
+    out.parent.mkdir(parents=True, exist_ok=True)
     lines = [
         "--[[",
         "    RePoEとPoE公式トレードAPIから生成したゲームデータ辞書。",

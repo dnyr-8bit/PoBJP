@@ -1,5 +1,6 @@
 # 配布・ビルド生成物
 /PoB-JP.exe
+/PoB-JP-*.zip
 /PoBv0-1.zip
 /build/PoB-JP-*.exe
 /build/releases/
@@ -7,6 +8,7 @@
 /build/.asset-build/
 /build/pob-*.png
 /build/installer-*.png
+/release_update/
 
 # インストール時に外部データから自動生成されるファイル
 /src/dictionaries/JPGameDict.lua

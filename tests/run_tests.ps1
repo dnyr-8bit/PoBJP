@@ -10,6 +10,10 @@ $root = Split-Path -Parent $PSScriptRoot
 Push-Location (Join-Path $root "src")
 try {
     & $exe (Join-Path $PSScriptRoot "test_regress.lua")
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+    & $exe (Join-Path $PSScriptRoot "test_update.lua")
     exit $LASTEXITCODE
 } finally {
     Pop-Location

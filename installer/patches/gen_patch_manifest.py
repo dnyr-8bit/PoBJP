@@ -115,6 +115,8 @@ def build():
         "JPHookDraw.lua",
         "JPHookUI.lua",
         "JPHookDiagnostics.lua",
+        "JPHookUpdate.lua",
+        "JPUpdateFormat.lua",
         "JPTranslate.lua",
         "JPReverse.lua",
         "JPDict.lua",
@@ -124,6 +126,10 @@ def build():
     # ワイルドカードで掃除する (インストーラ側が展開する)
     generated = ["JPGlyphs.lua", "JPGameDict.lua", "charset.txt",
                  "JPFont.png", "JPFont_*.png"]
+    cleanup = [
+        "PoBJPDictionary.dat", "PoBJPDictionary.dat.tmp", "PoBJPDictionary.dat.bak",
+        "PoBJPDictionary.state", "PoBJPDictionary.state.tmp", "PoBJPDictionary.state.bak",
+    ]
 
     return {
         "version": 2,
@@ -131,6 +137,7 @@ def build():
         "backupSuffix": ".jpbak",
         "copyFiles": copy_files,
         "generatedFiles": generated,
+        "cleanupFiles": cleanup,
         "patches": patches,
     }
 

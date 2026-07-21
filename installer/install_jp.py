@@ -201,7 +201,8 @@ def uninstall(target: Path) -> None:
 
     # 2. コピー物と生成物の削除
     removed = 0
-    for name in manifest["copyFiles"] + manifest.get("generatedFiles", []):
+    for name in (manifest["copyFiles"] + manifest.get("generatedFiles", [])
+                 + manifest.get("cleanupFiles", [])):
         # generatedFiles にはワイルドカード (JPFont_*.png) が含まれ得る
         targets = sorted(base.glob(name)) if "*" in name else [base / name]
         for f in targets:

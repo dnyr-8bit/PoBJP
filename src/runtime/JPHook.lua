@@ -8,6 +8,7 @@ local JpHook = {
     Font = {},
     Draw = {},
     UI = {},
+    Update = {},
     Diagnostics = {},
     Constants = {
         -- 日本語化の解除時にバックアップから復元するファイル。
@@ -27,6 +28,8 @@ local JpHook = {
             "JPHookDraw.lua",
             "JPHookUI.lua",
             "JPHookDiagnostics.lua",
+            "JPHookUpdate.lua",
+            "JPUpdateFormat.lua",
             "JPDict.lua",
             "JPGameDict.lua",
             "JPWords.lua",
@@ -46,6 +49,12 @@ local JpHook = {
             "JPFont_22.png",
             "JPFont_24.png",
             "JPFont_27.png",
+            "PoBJPDictionary.dat",
+            "PoBJPDictionary.dat.tmp",
+            "PoBJPDictionary.dat.bak",
+            "PoBJPDictionary.state",
+            "PoBJPDictionary.state.tmp",
+            "PoBJPDictionary.state.bak",
         },
     },
 }
@@ -58,6 +67,7 @@ local COMPONENTS = {
     "JPHookDraw",
     "JPHookUI",
     "JPHookDiagnostics",
+    "JPHookUpdate",
 }
 
 --[[
@@ -151,7 +161,7 @@ local function initialize()
     end
 
     local ctx = {
-        version = "2.56",
+        version = "1.2.0",
         installed = false,
         enabled = true,
         pollMenuKey = function() end,
@@ -177,6 +187,9 @@ local function initialize()
         return false
     end
     if not JpHook.UI.install(ctx) then
+        return false
+    end
+    if not JpHook.Update.install(ctx) then
         return false
     end
     JpHook.Diagnostics.register(ctx)

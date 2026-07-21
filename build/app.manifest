@@ -19,7 +19,7 @@
   <assemblyIdentity
       type="win32"
       name="PobJpHook.Setup"
-      version="2.56.0.0"
+      version="1.2.0.0"
       processorArchitecture="*" />
   <description>Path of Building 日本語化ツール</description>
 

@@ -10,6 +10,8 @@
   "JPHookDraw.lua",
   "JPHookUI.lua",
   "JPHookDiagnostics.lua",
+  "JPHookUpdate.lua",
+  "JPUpdateFormat.lua",
   "JPTranslate.lua",
   "JPReverse.lua",
   "JPDict.lua",
@@ -21,6 +23,14 @@
   "charset.txt",
   "JPFont.png",
   "JPFont_*.png"
+ ],
+ "cleanupFiles": [
+  "PoBJPDictionary.dat",
+  "PoBJPDictionary.dat.tmp",
+  "PoBJPDictionary.dat.bak",
+  "PoBJPDictionary.state",
+  "PoBJPDictionary.state.tmp",
+  "PoBJPDictionary.state.bak"
  ],
  "patches": [
   {

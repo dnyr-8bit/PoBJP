@@ -41,6 +41,33 @@ local function install(JpHook)
     end
 
     --[[
+        ゲームデータ辞書を実行コンテキストと公開状態へ反映する。
+    ]]--
+    function Dict.applyGame(ctx, game)
+        ctx.gameExact = game.exact or {}
+        ctx.statmap = game.statmap or {}
+        local state = _G.JpState
+        if state then
+            state.gameExact = ctx.gameExact
+            state.statmap = ctx.statmap
+            state.gameError = nil
+        end
+    end
+
+    --[[
+        レア名語彙を実行コンテキストと公開状態へ反映する。
+    ]]--
+    function Dict.applyWords(ctx, words)
+        ctx.wordsPrefix = words.prefix or {}
+        ctx.wordsSuffix = words.suffix or {}
+        local state = _G.JpState
+        if state then
+            state.wordsPrefix = ctx.wordsPrefix
+            state.wordsSuffix = ctx.wordsSuffix
+        end
+    end
+
+    --[[
         必須のUI辞書を読み込む。
     ]]--
     local function loadUi(ctx)

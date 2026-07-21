@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Python非同梱の単一ファイル PoB-JP.exe をビルドする。
+"""Python非同梱のPoB-JPオフライン配布ZIPをビルドする。
 
 Python/Pillowはビルド時のみ使う。生成済みのフォントアトラスと
-ゲーム辞書を個別の.NETリソースとして埋め込み、利用者PCでは
-C#インストーラだけが動作する。
+ゲーム辞書はZIP内のpayloadとして配置し、小型C#インストーラが
+埋め込みカタログのSHA-256と照合してから使用する。
 """
 import hashlib
+import json
 import os
 import shutil
 import subprocess
@@ -18,6 +19,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUT_NAME = "PoB-JP.exe"
+RELEASE_VERSION = "1.2.0"
+RELEASES_DIR = HERE / "releases"
+RELEASE_NAME = f"PoB-JP-v{RELEASE_VERSION}"
 
 ASSET_DIR = HERE / "generated_assets"
 ASSET_BUILD_DIR = HERE / ".asset-build"
@@ -43,6 +47,8 @@ STATIC_PAYLOAD = [
     ROOT / "src" / "runtime" / "JPHookDraw.lua",
     ROOT / "src" / "runtime" / "JPHookUI.lua",
     ROOT / "src" / "runtime" / "JPHookDiagnostics.lua",
+    ROOT / "src" / "runtime" / "JPHookUpdate.lua",
+    ROOT / "src" / "runtime" / "JPUpdateFormat.lua",
     ROOT / "src" / "runtime" / "JPTranslate.lua",
     ROOT / "src" / "runtime" / "JPReverse.lua",
     ROOT / "src" / "dictionaries" / "JPDict.lua",
@@ -238,6 +244,42 @@ def sign_exe(exe: Path) -> bool:
     return True
 
 
+def write_payload_catalog(payload: list[Path], destination: Path) -> None:
+    catalog = {
+        "version": 1,
+        "files": [
+            {
+                "name": path.name,
+                "size": path.stat().st_size,
+                "sha256": sha256_file(path),
+            }
+            for path in sorted(payload, key=lambda item: item.name)
+        ],
+    }
+    destination.write_text(
+        json.dumps(catalog, ensure_ascii=False, separators=(",", ":")) + "\n",
+        encoding="utf-8",
+    )
+
+
+def reset_release_directory(path: Path) -> None:
+    resolved = path.resolve()
+    release_root = RELEASES_DIR.resolve()
+    if resolved == release_root or release_root not in resolved.parents:
+        raise SystemExit(f"不正なリリース出力先です: {resolved}")
+    if path.exists():
+        shutil.rmtree(path)
+    path.mkdir(parents=True)
+
+
+def write_release_zip(source: Path, destination: Path) -> None:
+    destination.unlink(missing_ok=True)
+    with zipfile.ZipFile(destination, "w", zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
+        for path in sorted(source.rglob("*")):
+            if path.is_file():
+                archive.write(path, path.relative_to(source).as_posix())
+
+
 def main() -> None:
     required = os.environ.get("POBJP_REQUIRE_SIGNING", "").lower() in ("1", "true", "yes")
     if required and not os.environ.get("POBJP_SIGN_CERT_SHA1", "").strip():
@@ -246,14 +288,30 @@ def main() -> None:
     payload = STATIC_PAYLOAD + prepare_assets()
     missing = [str(path) for path in payload if not path.is_file()]
     if missing:
-        raise SystemExit("埋め込み対象が見つかりません: " + ", ".join(missing))
+        raise SystemExit("payload対象が見つかりません: " + ", ".join(missing))
     names = [path.name for path in payload]
     duplicates = sorted({name for name in names if names.count(name) > 1})
     if duplicates:
-        raise SystemExit("埋め込みファイル名が重複しています: " + ", ".join(duplicates))
+        raise SystemExit("payloadファイル名が重複しています: " + ", ".join(duplicates))
+    forbidden = sorted(name for name in names if (
+        name.lower().endswith(".ps1") or
+        name.lower() == "python.exe" or
+        "pillow" in name.lower()
+    ))
+    if forbidden:
+        raise SystemExit("実行時依存をpayloadへ含めることはできません: " + ", ".join(forbidden))
 
-    payload_list = HERE / "payload_files.txt"
-    payload_list.write_text("\n".join(names) + "\n", encoding="utf-8")
+    release_dir = RELEASES_DIR / RELEASE_NAME
+    release_zip = RELEASES_DIR / f"{RELEASE_NAME}.zip"
+    reset_release_directory(release_dir)
+    payload_dir = release_dir / "payload"
+    payload_dir.mkdir()
+    for path in payload:
+        shutil.copy2(path, payload_dir / path.name)
+
+    payload_catalog = HERE / "payload_catalog.json"
+    write_payload_catalog(payload, payload_catalog)
+    exe = release_dir / OUT_NAME
     try:
         compiler = find_compiler()
         is_csc = Path(compiler).stem.lower() == "csc"
@@ -263,12 +321,10 @@ def main() -> None:
             "-r:System.Windows.Forms.dll",
             "-r:System.Drawing.dll",
             "-r:System.Web.Extensions.dll",
-            f"-resource:{payload_list},payload.files",
-            f"-out:{ROOT / OUT_NAME}",
+            f"-resource:{payload_catalog},payload.catalog",
+            f"-out:{exe}",
             str(HERE / "launcher.cs"),
         ]
-        for path in payload:
-            cmd.insert(-2, f"-resource:{path},payload.{path.name}")
         icon = HERE / "setup_icon.ico"
         if icon.is_file():
             cmd.insert(2, f"-win32icon:{icon}")
@@ -281,13 +337,24 @@ def main() -> None:
             print(result.stdout + result.stderr)
             raise SystemExit("ビルドに失敗しました")
     finally:
-        payload_list.unlink(missing_ok=True)
+        payload_catalog.unlink(missing_ok=True)
 
-    exe = ROOT / OUT_NAME
     sign_exe(exe)
+    sums = [f"{sha256_file(exe)}  {OUT_NAME}"]
+    sums.extend(
+        f"{sha256_file(path)}  payload/{path.name}"
+        for path in sorted(payload_dir.iterdir(), key=lambda item: item.name)
+    )
+    (release_dir / "SHA256SUMS.txt").write_text("\n".join(sums) + "\n", encoding="ascii")
+    write_release_zip(release_dir, release_zip)
+
+    # 旧形式の単体EXEを誤配布しないよう、正常なZIP生成後にだけ削除する。
+    (ROOT / OUT_NAME).unlink(missing_ok=True)
     print(f"PoB-JP.exe: {exe.stat().st_size:,} bytes")
-    print(f"SHA-256: {sha256_file(exe)}")
-    print(f"埋め込み: {len(payload)} ファイル (Python/Pillow/PowerShellなし)")
+    print(f"EXE SHA-256: {sha256_file(exe)}")
+    print(f"配布ZIP: {release_zip}")
+    print(f"ZIP SHA-256: {sha256_file(release_zip)}")
+    print(f"payload: {len(payload)} ファイル (すべてSHA-256検証対象)")
 
 
 if __name__ == "__main__":
