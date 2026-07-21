@@ -3,7 +3,8 @@ name: Publish PoB-JP dictionaries
 on:
   workflow_dispatch:
   schedule:
-    - cron: "17 3 * * *"
+    # UTC 21:00 = 日本時間 06:00（翌日）。
+    - cron: "0 21 * * *"
 
 permissions:
   contents: write
