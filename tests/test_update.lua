@@ -261,9 +261,16 @@ eq(ctx.statmap["Stat 1 #"] ~= nil, true, "statmap applied")
 assert(fileExists("PoBJPDictionary.dat"), "data file saved")
 assert(fileExists("PoBJPDictionary.state"), "state file saved")
 
--- 再起動相当: 保存済みパッケージが起動時に適用されることを確認する。
-local ctxRestart = makeContext()
+-- 再起動相当: 保存済みパッケージを適用し、直前に確認済みでも
+-- 起動ごとの自動確認を1回行うことを確認する。
+local ctxRestart, hookRestart = makeContext()
 eq(ctxRestart.dictVersion, "9000.1", "local package applied on startup")
+requestedUrls = {}
+for _ = 1, 60 do hookRestart.Update.poll(ctxRestart) end
+eq(#requestedUrls, 1, "startup checks metadata despite recent lastcheck")
+eq(requestedUrls[1], remoteBase .. "pobjp_dictionary_version.txt", "startup metadata URL")
+hookRestart.Update.poll(ctxRestart)
+eq(#requestedUrls, 1, "startup automatic check runs only once per process")
 
 -- 最新状態: 同じバージョンなら再取得しないことを確認する。
 resultOk, resultMsg = nil, nil

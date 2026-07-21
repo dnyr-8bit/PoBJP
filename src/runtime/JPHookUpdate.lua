@@ -21,8 +21,6 @@ local DATA_NAME = "pobjp_dictionary_v2.dat"
 local DATA_FILE = "PoBJPDictionary.dat"
 -- 自動更新の状態ファイル名。
 local STATE_FILE = "PoBJPDictionary.state"
--- 起動ごとの自動チェックの最短間隔 (秒)。取得元への負荷を抑える。
-local CHECK_INTERVAL = 24 * 60 * 60
 -- DownloadPage の準備が整うまで待機する最短フレーム数。
 local WAIT_FRAMES = 60
 -- 準備判定に失敗し続けた場合に強制的に試行するフレーム数。
@@ -402,10 +400,6 @@ local function install(JpHook)
             return
         end
         ctx.updateChecked = true
-        local elapsed = os.time() - ctx.updateState.lastcheck
-        if elapsed >= 0 and elapsed < CHECK_INTERVAL then
-            return
-        end
         performCheck(ctx, function(ok, message)
             log("%s", message)
         end)
