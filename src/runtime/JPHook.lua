@@ -132,6 +132,7 @@ local function verifyRuntime(ctx)
         { "JpState", _G.JpState, "table" },
         { "JpTranslate", _G.JpTranslate, "function" },
         { "JpSetEnabled", _G.JpSetEnabled, "function" },
+        { "JpSetItemImportEnabled", _G.JpSetItemImportEnabled, "function" },
         { "JpStatus", _G.JpStatus, "function" },
     }
     for _, api in ipairs(required) do
@@ -164,6 +165,7 @@ local function initialize()
         version = "1.2.0",
         installed = false,
         enabled = true,
+        itemImportEnabled = true,
         pollMenuKey = function() end,
         logMiss = function() end,
     }
@@ -181,6 +183,23 @@ local function initialize()
         end
         if _G.ConPrintf then
             ConPrintf("JPHook: %s", ctx.enabled and "enabled" or "disabled")
+        end
+    end
+
+    --[[
+        日本語アイテムの貼り付け変換を表示翻訳とは独立して切り替える。
+    ]]--
+    _G.JpSetItemImportEnabled = function(state)
+        ctx.itemImportEnabled = not not state
+        if _G.JpState then
+            _G.JpState.itemImportEnabled = ctx.itemImportEnabled
+        end
+        if ctx.savePreferences then
+            ctx.savePreferences()
+        end
+        if _G.ConPrintf then
+            ConPrintf("JPHook item import: %s",
+                ctx.itemImportEnabled and "enabled" or "disabled")
         end
     end
 

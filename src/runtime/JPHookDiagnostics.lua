@@ -67,6 +67,7 @@ local function install(JpHook)
 
             local lines = {
                 "JPHook v" .. ctx.version .. (ctx.enabled and " (enabled)" or " (DISABLED)"),
+                "  日本語アイテム取込: " .. (ctx.itemImportEnabled and "有効" or "無効"),
                 "  UI辞書       : " .. JpHook.countKeys(ctx.exact) .. " entries",
                 "  ゲーム辞書   : " .. gameStatus,
                 "  レア名辞書   : " .. rareStatus,

@@ -317,7 +317,7 @@ do
                     or text:find("レアリティ：", 1, true)
                     or text:find("アイテムクラス:", 1, true)
                     or text:find("アイテムクラス：", 1, true))
-            if state.enabled and hasJapaneseHeader then
+            if state.itemImportEnabled and hasJapaneseHeader then
                 local okC, res = pcall(_G.JpConvertItemJa, text)
                 if okC and type(res) == "string" then
                     return res

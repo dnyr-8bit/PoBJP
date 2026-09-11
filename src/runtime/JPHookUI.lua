@@ -86,11 +86,15 @@ local function install(JpHook)
             controls.enable = new("CheckBoxControl", nil, {47, 60 + shift, 18},
                 "表示を日本語化:", function(state) _G.JpSetEnabled(state) end,
                 nil, ctx.enabled)
-            controls.autoUpdate = new("CheckBoxControl", nil, {130, 83 + shift, 18},
+            controls.itemImport = new("CheckBoxControl", nil, {77, 83 + shift, 18},
+                "日本語アイテムをインポート:", function(state)
+                    _G.JpSetItemImportEnabled(state)
+                end, nil, ctx.itemImportEnabled)
+            controls.autoUpdate = new("CheckBoxControl", nil, {76, 106 + shift, 18},
                 "起動時に辞書を自動更新:", function(state)
                     if ctx.setUpdateAuto then ctx.setUpdateAuto(state) end
                 end, nil, ctx.updateState and ctx.updateState.auto or false)
-            controls.checkUpdate = new("ButtonControl", nil, {0, 106 + shift, 200, 20},
+            controls.checkUpdate = new("ButtonControl", nil, {0, 129 + shift, 200, 20},
                 "辞書の更新を今すぐ確認", function()
                     if not ctx.checkDictUpdate then
                         main:OpenMessagePopup("辞書の更新", "更新機能を初期化できていません。")
@@ -101,14 +105,14 @@ local function install(JpHook)
                             .. (ok and "" or "\n同梱辞書を継続して使用します。"))
                     end)
                 end)
-            controls.reload = new("ButtonControl", nil, {0, 131 + shift, 200, 20},
+            controls.reload = new("ButtonControl", nil, {0, 154 + shift, 200, 20},
                 "辞書を再読み込み (訳の反映)", function()
                     local ok, info = ctx.reloadDict()
                     main:OpenMessagePopup("日本語化設定", ok
                         and ("辞書を再読み込みしました (exact " .. info .. " キー)")
                         or ("再読み込みに失敗: " .. info))
                 end)
-            controls.misses = new("ButtonControl", nil, {0, 156 + shift, 200, 20},
+            controls.misses = new("ButtonControl", nil, {0, 179 + shift, 200, 20},
                 "未翻訳ログをクリップボードへ", function()
                     local list = _G.JpCollectMisses and _G.JpCollectMisses() or {}
                     if #list == 0 then
@@ -123,7 +127,7 @@ local function install(JpHook)
                             "JPDict.lua の exact に追記してください。")
                     end
                 end)
-            controls.uninstall = new("ButtonControl", nil, {0, 186 + shift, 200, 20},
+            controls.uninstall = new("ButtonControl", nil, {0, 209 + shift, 200, 20},
                 "^1日本語化をアンインストール", function()
                     main:OpenConfirmPopup("確認",
                         "日本語化を完全に解除します。\n" ..
@@ -135,12 +139,12 @@ local function install(JpHook)
                                 (#failed > 0 and ("\n復元失敗: " .. table.concat(failed, ", ")) or ""))
                         end)
                 end)
-            controls.close = new("ButtonControl", nil, {0, 216 + shift, 80, 20}, "閉じる",
+            controls.close = new("ButtonControl", nil, {0, 239 + shift, 80, 20}, "閉じる",
                 function()
                     ctx.menuOpen = false
                     main:ClosePopup()
                 end)
-            main:OpenPopup(300, 251 + shift, "日本語化設定 (Ctrl+J)", controls,
+            main:OpenPopup(320, 274 + shift, "日本語化設定 (Ctrl+J)", controls,
                 nil, nil, "close")
         end
         return true

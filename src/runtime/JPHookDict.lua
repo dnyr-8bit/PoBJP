@@ -108,6 +108,7 @@ local function install(JpHook)
     local function publishState(ctx, enabled)
         _G.JpState = {
             enabled = enabled,
+            itemImportEnabled = ctx.itemImportEnabled,
             exact = ctx.exact,
             patterns = ctx.patterns,
             preferManual = ctx.preferManual,

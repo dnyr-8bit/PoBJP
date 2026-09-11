@@ -137,6 +137,7 @@ function ConPrintf(...)
 end
 
 local clipboard = ""
+os.remove("PoBJPDictionary.state")
 
 --[[
     テスト用クリップボードの内容を返す。
@@ -479,6 +480,47 @@ assert(convWide:find("Rarity: RARE", 1, true), "全角コロンのレアリテ�
 assert(convWide:find("+60 to maximum Life", 1, true), "全角コロンのMod変換")
 print("  全角コロンの日本語アイテム貼り付け: OK")
 
+-- Ctrl+Jメニューに独立した日本語アイテム取込チェックボックスがあること。
+local openedMenu
+local pressedKeys = { CTRL = true, j = true }
+_G.IsKeyDown = function(key)
+    return pressedKeys[key] or false
+end
+_G.new = function(kind, parent, geometry, label, onChange, tooltip, initial)
+    return {
+        kind = kind,
+        geometry = geometry,
+        label = label,
+        onChange = onChange,
+        initial = initial,
+    }
+end
+_G.main = {
+    OpenPopup = function(self, width, height, title, controls)
+        openedMenu = controls
+    end,
+}
+DrawString(0, 0, "LEFT", 16, "VAR", "open menu")
+assert(openedMenu and openedMenu.itemImport, "Ctrl+J menu item import checkbox")
+eq(openedMenu.itemImport.label, "日本語アイテムをインポート:",
+    "item import checkbox label")
+eq(openedMenu.itemImport.initial, true, "item import checkbox initial state")
+
+-- 表示翻訳と日本語アイテム取込は独立して切り替えられること。
+_G.JpSetEnabled(false)
+eq(_G.JpTranslate("Storm Brand"), "Storm Brand", "display translation disabled")
+drawn = 0
+DrawString(0, 0, "LEFT", 16, "VAR", "日本語アイテム取込")
+assert(drawn > 0, "翻訳無効時も設定メニューの日本語を描画")
+clipboard = "レアリティ: レア\nX\n珊瑚の指輪\n--------\n最大ライフ +60"
+assert(Paste():find("Coral Ring", 1, true), "英語表示でも日本語アイテムを取込")
+_G.JpSetItemImportEnabled(false)
+eq(Paste(), clipboard, "item import disabled")
+_G.JpSetItemImportEnabled(true)
+assert(Paste():find("Coral Ring", 1, true), "item import re-enabled")
+_G.JpSetEnabled(true)
+print("  英語表示 + 日本語アイテム取込の独立設定: OK")
+
 -- 再読込時も、ゲーム辞書より手動訳を優先する指定を更新する。
 local originalDictionary = LoadModule("JPDict")
 _G.JpTranslateReload({
@@ -490,3 +532,4 @@ eq(_G.JpTranslate("COLD"), "再読込後の冷気", "dictionary reload preferMan
 _G.JpTranslateReload(originalDictionary)
 
 print(fails == 0 and "\nALL_TESTS_PASSED (LuaJIT)" or ("\nFAILURES: " .. fails))
+os.remove("PoBJPDictionary.state")
