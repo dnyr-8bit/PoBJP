@@ -20,7 +20,9 @@ local function install(JpHook)
     ]]--
     local function resolve(ctx, text)
         local translated = _G.JpTranslate(text)
-        local layout = ctx.enabled and ctx.faces and type(translated) == "string"
+        -- 表示翻訳を無効にしても、設定メニューなどの日本語リテラルは
+        -- 日本語フォントで描画する。
+        local layout = ctx.faces and type(translated) == "string"
             and ctx.layout(translated)
         return translated, layout
     end
