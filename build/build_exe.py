@@ -8,6 +8,7 @@ Python/Pillowはビルド時のみ使う。生成済みのフォントアトラ�
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -19,7 +20,21 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 OUT_NAME = "PoB-JP.exe"
-RELEASE_VERSION = "1.2.0"
+
+
+def release_version() -> str:
+    """ビルド対象のリリース版を環境変数から読み取る。"""
+    raw = os.environ.get("POBJP_RELEASE_VERSION", "v1.2.0").strip()
+    if raw.lower().startswith("v"):
+        raw = raw[1:]
+    if not re.fullmatch(r"\d+\.\d+\.\d+", raw):
+        raise SystemExit(
+            "リリース版は vX.Y.Z 形式で指定してください (例: v1.2.1)"
+        )
+    return raw
+
+
+RELEASE_VERSION = release_version()
 RELEASES_DIR = HERE / "releases"
 RELEASE_NAME = f"PoB-JP-v{RELEASE_VERSION}"
 

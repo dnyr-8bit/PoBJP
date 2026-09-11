@@ -1,12 +1,15 @@
 # 配布ZIPのビルド
 
-`BuildExe.bat` は `build/releases/PoB-JP-v1.2.0.zip` と、ZIP確認用の
-`build/releases/PoB-JP-v1.2.0.zip.sha256.txt` を生成します。
+`BuildExe.bat` は入力した版に応じて `build/releases/PoB-JP-vX.Y.Z.zip` と、
+ZIP確認用の `build/releases/PoB-JP-vX.Y.Z.zip.sha256.txt` を生成します。
 ZIPには小型の `PoB-JP.exe` と検証対象の `payload` が含まれます。
 署名証明書が設定されていればAuthenticode署名し、未設定なら未署名のまま
 正常にビルドを完了します。
 
 ## 開発用ビルド
+
+通常はリポジトリ直下の `BuildExe.bat` を実行し、表示されたプロンプトへ
+`v1.2.1` のようなリリース版を入力します。入力した版がZIP名へ反映されます。
 
 ```powershell
 python build/build_exe.py

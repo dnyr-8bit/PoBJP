@@ -2,6 +2,15 @@
 REM 証明書があればEXEへ署名し、なければ未署名の配布ZIPを生成する。
 REM 署名を必須化するCIビルドは docs\BUILD.md を参照。
 cd /d "%~dp0"
+set "POBJP_RELEASE_VERSION="
+set /p "POBJP_RELEASE_VERSION=Release version (例: v1.2.1): "
+if not defined POBJP_RELEASE_VERSION (
+  echo.
+  echo BUILD FAILED - release version is required.
+  exit /b 1
+)
+set "POBJP_RELEASE_VERSION=%POBJP_RELEASE_VERSION: =%"
+if /i not "%POBJP_RELEASE_VERSION:~0,1%"=="v" set "POBJP_RELEASE_VERSION=v%POBJP_RELEASE_VERSION%"
 set "POBJP_REQUIRE_SIGNING=0"
 set "POBJP_REBUILD_ASSETS=1"
 where python >nul 2>nul
@@ -15,8 +24,8 @@ if errorlevel 1 (
   echo BUILD FAILED - see docs\BUILD.md
 ) else (
   echo.
-  echo build\releases\PoB-JP-v1.2.0.zip is ready.
-  echo build\releases\PoB-JP-v1.2.0.zip.sha256.txt is ready.
+  echo build\releases\PoB-JP-%POBJP_RELEASE_VERSION%.zip is ready.
+  echo build\releases\PoB-JP-%POBJP_RELEASE_VERSION%.zip.sha256.txt is ready.
   echo Extract the whole ZIP before running PoB-JP.exe.
   echo If no certificate was configured, the EXE is unsigned.
 )
