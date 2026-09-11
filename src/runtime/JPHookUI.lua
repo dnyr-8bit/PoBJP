@@ -81,8 +81,10 @@ local function install(JpHook)
                         end
                     end)
             end
-            controls.enable = new("CheckBoxControl", nil, {60, 60 + shift, 18},
-                "翻訳を有効化:", function(state) _G.JpSetEnabled(state) end,
+            -- ラベルとチェックボックスを合わせた行全体が中央に見えるよう、
+            -- ラベル幅に応じてチェックボックスのX座標を個別に調整する。
+            controls.enable = new("CheckBoxControl", nil, {47, 60 + shift, 18},
+                "表示を日本語化:", function(state) _G.JpSetEnabled(state) end,
                 nil, ctx.enabled)
             controls.autoUpdate = new("CheckBoxControl", nil, {130, 83 + shift, 18},
                 "起動時に辞書を自動更新:", function(state)

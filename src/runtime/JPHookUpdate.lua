@@ -117,6 +117,8 @@ local function install(JpHook)
             hook = state.hook,
             version = state.version,
             auto = state.auto ~= "0",
+            translation = state.translation ~= "0",
+            itemimport = state.itemimport ~= "0",
             lastcheck = tonumber(state.lastcheck) or 0,
             dismissedexe = state.dismissedexe,
             sha256 = state.sha256,
@@ -136,6 +138,8 @@ local function install(JpHook)
             hook = ctx.version,
             version = state.version or "0",
             auto = state.auto and "1" or "0",
+            translation = state.translation and "1" or "0",
+            itemimport = state.itemimport and "1" or "0",
             lastcheck = tostring(state.lastcheck or 0),
             dismissedexe = state.dismissedexe or "0",
             sha256 = state.sha256 or "0",
@@ -417,6 +421,12 @@ local function install(JpHook)
         ctx.updateFrames = 0
         ctx.updateChecked = false
         ctx.updateState = loadState()
+        ctx.enabled = ctx.updateState.translation
+        ctx.itemImportEnabled = ctx.updateState.itemimport
+        if _G.JpState then
+            _G.JpState.enabled = ctx.enabled
+            _G.JpState.itemImportEnabled = ctx.itemImportEnabled
+        end
         applyLocalPackage(ctx)
         if ctx.updateState.version and not ctx.dictVersion then
             ctx.updateState.version = nil
@@ -424,6 +434,11 @@ local function install(JpHook)
 
         ctx.setUpdateAuto = function(state)
             ctx.updateState.auto = not not state
+            saveState(ctx)
+        end
+        ctx.savePreferences = function()
+            ctx.updateState.translation = ctx.enabled
+            ctx.updateState.itemimport = ctx.itemImportEnabled
             saveState(ctx)
         end
         ctx.checkDictUpdate = function(callback)

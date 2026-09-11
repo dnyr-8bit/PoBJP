@@ -168,10 +168,16 @@ local function initialize()
         logMiss = function() end,
     }
 
+    --[[
+        表示翻訳の状態を変更し、設定ファイルへ保存する。
+    ]]--
     _G.JpSetEnabled = function(state)
         ctx.enabled = not not state
         if _G.JpState then
             _G.JpState.enabled = ctx.enabled
+        end
+        if ctx.savePreferences then
+            ctx.savePreferences()
         end
         if _G.ConPrintf then
             ConPrintf("JPHook: %s", ctx.enabled and "enabled" or "disabled")

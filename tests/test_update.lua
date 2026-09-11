@@ -265,12 +265,25 @@ assert(fileExists("PoBJPDictionary.state"), "state file saved")
 -- 起動ごとの自動確認を1回行うことを確認する。
 local ctxRestart, hookRestart = makeContext()
 eq(ctxRestart.dictVersion, "9000.1", "local package applied on startup")
+eq(ctxRestart.enabled, true, "display translation defaults enabled")
+eq(ctxRestart.itemImportEnabled, true, "item import defaults enabled")
 requestedUrls = {}
 for _ = 1, 60 do hookRestart.Update.poll(ctxRestart) end
 eq(#requestedUrls, 1, "startup checks metadata despite recent lastcheck")
 eq(requestedUrls[1], remoteBase .. "pobjp_dictionary_version.txt", "startup metadata URL")
 hookRestart.Update.poll(ctxRestart)
 eq(#requestedUrls, 1, "startup automatic check runs only once per process")
+
+-- 表示翻訳と日本語アイテム取込の設定が再起動後も保持されること。
+ctxRestart.enabled = false
+ctxRestart.itemImportEnabled = false
+ctxRestart.savePreferences()
+local ctxPreferences = makeContext()
+eq(ctxPreferences.enabled, false, "display translation preference persisted")
+eq(ctxPreferences.itemImportEnabled, false, "item import preference persisted")
+ctxRestart.enabled = true
+ctxRestart.itemImportEnabled = true
+ctxRestart.savePreferences()
 
 -- 最新状態: 同じバージョンなら再取得しないことを確認する。
 resultOk, resultMsg = nil, nil
