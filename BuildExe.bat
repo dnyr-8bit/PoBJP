@@ -2,11 +2,14 @@
 REM 証明書があればEXEへ署名し、なければ未署名の配布ZIPを生成する。
 REM 署名を必須化するCIビルドは docs\BUILD.md を参照。
 cd /d "%~dp0"
+echo.
+echo PoB-JP release build
 set "POBJP_RELEASE_VERSION="
 set /p "POBJP_RELEASE_VERSION=Release version (例: v1.2.1): "
 if not defined POBJP_RELEASE_VERSION (
   echo.
   echo BUILD FAILED - release version is required.
+  pause
   exit /b 1
 )
 set "POBJP_RELEASE_VERSION=%POBJP_RELEASE_VERSION: =%"
