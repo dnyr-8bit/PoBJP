@@ -11,6 +11,8 @@
   "JPHookUI.lua",
   "JPHookDiagnostics.lua",
   "JPHookUpdate.lua",
+  "JPHookPoBUpdate.lua",
+  "JPPatchDefs.lua",
   "JPUpdateFormat.lua",
   "JPTranslate.lua",
   "JPReverse.lua",

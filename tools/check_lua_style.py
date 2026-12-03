@@ -58,7 +58,7 @@ def check_file(path: Path) -> list[str]:
             errors.append(f"{relative}:{number}: メソッド名がcamelCaseではありません")
         if SNAKE_LOCAL.search(line):
             errors.append(f"{relative}:{number}: ローカル名がcamelCaseではありません")
-        if not line.lstrip().startswith("[\"") and INLINE_BLOCK.search(line):
+        if not line.lstrip().startswith(("[\"", "\"")) and INLINE_BLOCK.search(line):
             errors.append(f"{relative}:{number}: 制御文の本体を改行してください")
 
         stripped = line.strip()

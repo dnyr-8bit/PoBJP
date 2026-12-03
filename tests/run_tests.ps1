@@ -14,6 +14,10 @@ try {
         exit $LASTEXITCODE
     }
     & $exe (Join-Path $PSScriptRoot "test_update.lua")
+    if ($LASTEXITCODE -ne 0) {
+        exit $LASTEXITCODE
+    }
+    & $exe (Join-Path $PSScriptRoot "test_pob_update.lua")
     exit $LASTEXITCODE
 } finally {
     Pop-Location

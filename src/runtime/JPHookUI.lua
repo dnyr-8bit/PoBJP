@@ -35,7 +35,17 @@ local function install(JpHook)
         local restored, failed = 0, {}
         for _, relativePath in ipairs(JpHook.Constants.UNINSTALL_TARGETS) do
             local backup = io.open(relativePath .. ".jpbak", "rb")
-            if backup then
+            local current = io.open(relativePath, "rb")
+            local patched = false
+            if current then
+                patched = current:read("*a"):find("-- JP-HOOK", 1, true) ~= nil
+                current:close()
+            end
+            if backup and not patched then
+                -- PoB本体の更新で公式版に置き換わっている。古い版へ戻さない。
+                backup:close()
+                os.remove(relativePath .. ".jpbak")
+            elseif backup then
                 local content = backup:read("*a")
                 backup:close()
                 local output = io.open(relativePath, "wb")

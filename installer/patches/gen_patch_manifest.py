@@ -116,6 +116,8 @@ def build():
         "JPHookUI.lua",
         "JPHookDiagnostics.lua",
         "JPHookUpdate.lua",
+        "JPHookPoBUpdate.lua",
+        "JPPatchDefs.lua",
         "JPUpdateFormat.lua",
         "JPTranslate.lua",
         "JPReverse.lua",
@@ -142,6 +144,61 @@ def build():
     }
 
 
+def lua_string(text):
+    """Lua の文字列リテラルへ変換する (ASCII 以外は 3 桁の10進エスケープ)。"""
+    out = ['"']
+    for byte in text.encode("utf-8"):
+        if byte == 0x5C:
+            out.append("\\\\")
+        elif byte == 0x22:
+            out.append('\\"')
+        elif byte == 0x0A:
+            out.append("\\n")
+        elif byte == 0x09:
+            out.append("\\t")
+        elif 0x20 <= byte < 0x7F:
+            out.append(chr(byte))
+        else:
+            out.append("\\%03d" % byte)
+    out.append('"')
+    return "".join(out)
+
+
+def build_lua(manifest):
+    """PoB本体更新時の再適用に使う JPPatchDefs.lua の内容を生成する。"""
+    lines = [
+        "--[[",
+        "    PoB本体更新時に再適用する日本語化パッチの定義。",
+        "    installer/patches/gen_patch_manifest.py が自動生成する。直接編集しないこと。",
+        "]]--",
+        "",
+        "return {",
+        f"    marker = {lua_string(manifest['marker'])},",
+        f"    backupSuffix = {lua_string(manifest['backupSuffix'])},",
+        "    patches = {",
+    ]
+    for patch in manifest["patches"]:
+        lines += [
+            "        {",
+            f"            path = {lua_string(patch['path'])},",
+            "            apply = {",
+        ]
+        for operation in patch["apply"]:
+            lines += [
+                "                {",
+                "                    find =",
+                f"                        {lua_string(operation['find'])},",
+                "                    replace =",
+                f"                        {lua_string(operation['replace'])},",
+            ]
+            if operation.get("optional"):
+                lines.append("                    optional = true,")
+            lines.append("                },")
+        lines += ["            },", "        },"]
+    lines += ["    },", "}", ""]
+    return "\n".join(lines)
+
+
 if __name__ == "__main__":
     manifest = build()
     # 出力先は インストーラのフォルダ (patches/ の1つ上)。
@@ -153,3 +210,8 @@ if __name__ == "__main__":
                    encoding="utf-8", newline="\n")
     print(f"wrote {out.name}: {len(manifest['patches'])} patches, "
           f"{len(manifest['copyFiles'])} files")
+    runtime_dir = here.parents[1] / "src" / "runtime"
+    if here.name == "patches" and runtime_dir.is_dir():
+        lua_out = runtime_dir / "JPPatchDefs.lua"
+        lua_out.write_text(build_lua(manifest), encoding="utf-8", newline="\n")
+        print(f"wrote {lua_out.name}")

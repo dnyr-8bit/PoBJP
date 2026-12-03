@@ -364,7 +364,14 @@ sealed class InstallerEngine
         {
             string path = TargetPath(target, patch.path);
             string backup = path + manifest.backupSuffix;
-            if (File.Exists(backup))
+            if (File.Exists(backup) && File.Exists(path)
+                && ReadUtf8(path).IndexOf(manifest.marker ?? "-- JP-HOOK", StringComparison.Ordinal) < 0)
+            {
+                // PoB本体の更新で公式版に置き換わっている。古いバックアップへ戻さない。
+                File.Delete(backup);
+                log(patch.path + ": 古いバックアップを破棄 (本体更新済み)");
+            }
+            else if (File.Exists(backup))
             {
                 File.Copy(backup, path, true);
                 File.Delete(backup);

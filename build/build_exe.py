@@ -63,6 +63,8 @@ STATIC_PAYLOAD = [
     ROOT / "src" / "runtime" / "JPHookUI.lua",
     ROOT / "src" / "runtime" / "JPHookDiagnostics.lua",
     ROOT / "src" / "runtime" / "JPHookUpdate.lua",
+    ROOT / "src" / "runtime" / "JPHookPoBUpdate.lua",
+    ROOT / "src" / "runtime" / "JPPatchDefs.lua",
     ROOT / "src" / "runtime" / "JPUpdateFormat.lua",
     ROOT / "src" / "runtime" / "JPTranslate.lua",
     ROOT / "src" / "runtime" / "JPReverse.lua",

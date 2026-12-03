@@ -9,6 +9,7 @@ local JpHook = {
     Draw = {},
     UI = {},
     Update = {},
+    PoBUpdate = {},
     Diagnostics = {},
     Constants = {
         -- 日本語化の解除時にバックアップから復元するファイル。
@@ -29,6 +30,8 @@ local JpHook = {
             "JPHookUI.lua",
             "JPHookDiagnostics.lua",
             "JPHookUpdate.lua",
+            "JPHookPoBUpdate.lua",
+            "JPPatchDefs.lua",
             "JPUpdateFormat.lua",
             "JPDict.lua",
             "JPGameDict.lua",
@@ -68,6 +71,7 @@ local COMPONENTS = {
     "JPHookUI",
     "JPHookDiagnostics",
     "JPHookUpdate",
+    "JPHookPoBUpdate",
 }
 
 --[[
@@ -159,6 +163,11 @@ local function initialize()
     end
     if not loadComponents() then
         return false
+    end
+    -- 翻訳の初期化に失敗しても本体更新時の再適用だけは有効にする。
+    local pobUpdateOk, pobUpdateErr = pcall(JpHook.PoBUpdate.install)
+    if not pobUpdateOk then
+        logError("PoB本体更新フックの登録に失敗: %s", tostring(pobUpdateErr))
     end
 
     local ctx = {
